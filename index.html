@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Finanzas Personales</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --surface2: #22263a;
+      --border: #2e3350; --accent: #6c63ff; --green: #43e97b;
+      --red: #ff6584; --text: #e8eaf6; --muted: #8892b0; --radius: 12px;
+    }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 1.2rem; font-weight: 700; }
+    header span { color: var(--accent); }
+    #auth-section { display: flex; align-items: center; gap: 12px; }
+    #user-info { font-size: 0.85rem; color: var(--muted); }
+    button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 8px 18px; cursor: pointer; font-size: 0.9rem; font-weight: 600; transition: opacity 0.2s; }
+    button:hover { opacity: 0.85; }
+    button.secondary { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+
+    #setup-panel { max-width: 500px; margin: 60px auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 32px; }
+    #setup-panel h2 { margin-bottom: 8px; }
+    #setup-panel p { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+    .field { margin-bottom: 16px; }
+    .field label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    .field input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; color: var(--text); font-size: 0.95rem; }
+    .field input:focus { outline: none; border-color: var(--accent); }
+
+    #app { display: none; padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+    .tabs { display: flex; gap: 4px; background: var(--surface); border-radius: var(--radius); padding: 4px; margin-bottom: 24px; width: fit-content; }
+    .tab { padding: 8px 20px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; color: var(--muted); background: transparent; border: none; font-weight: 500; transition: all 0.2s; }
+    .tab.active { background: var(--accent); color: #fff; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+    .stat-card .label { font-size: 0.78rem; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-card .value { font-size: 1.4rem; font-weight: 700; }
+    .stat-card .value.green { color: var(--green); }
+    .stat-card .value.red { color: var(--red); }
+    .stat-card .sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+    .chart-card h3 { font-size: 0.9rem; margin-bottom: 16px; color: var(--muted); }
+    .chart-wrap { position: relative; height: 240px; }
+
+    .table-controls { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+    .table-controls select, .table-controls input[type="text"] { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); font-size: 0.9rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    thead th { background: var(--surface2); padding: 10px 14px; text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td { padding: 10px 14px; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+    .badge-ingreso { background: rgba(67,233,123,0.15); color: var(--green); }
+    .badge-gasto { background: rgba(255,101,132,0.15); color: var(--red); }
+    .badge-personal { background: rgba(108,99,255,0.15); color: #a78bfa; }
+    .badge-extension { background: rgba(251,191,36,0.15); color: #fbbf24; }
+
+    .add-form { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; max-width: 700px; }
+    .add-form h3 { margin-bottom: 20px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 0.82rem; color: var(--muted); }
+    .form-group input, .form-group select { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 0.92rem; }
+    .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--accent); }
+    .form-actions { display: flex; gap: 10px; margin-top: 20px; }
+
+    .toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 20px; font-size: 0.9rem; opacity: 0; transform: translateY(10px); transition: all 0.3s; z-index: 999; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { border-color: var(--green); color: var(--green); }
+    .toast.error { border-color: var(--red); color: var(--red); }
+
+    .loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px; color: var(--muted); }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 768px) {
+      header { padding: 12px 16px; }
+      #app { padding: 16px; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>💰 Finanzas <span>Personales</span></h1>
+  <div id="auth-section">
+    <span id="user-info"></span>
+    <button id="btn-login" onclick="handleLogin()">Conectar con Google</button>
+    <button id="btn-logout" class="secondary" style="display:none" onclick="handleLogout()">Salir</button>
+  </div>
+</header>
+
+<div id="setup-panel">
+  <h2>Configuración inicial</h2>
+  <p>Ingresá el ID de tu Google Sheet para conectar la app.</p>
+  <div class="field">
+    <label>ID del Google Sheet</label>
+    <input type="text" id="sheet-id-input" placeholder="1Ll-ctCO_44FiCi_X6uWAYcawda8i1V1xydb56PbAG4Q" />
+  </div>
+  <button onclick="saveSheetId()">Guardar y conectar</button>
+</div>
+
+<div id="app">
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('dashboard')">Dashboard</button>
+    <button class="tab" onclick="switchTab('movimientos')">Movimientos</button>
+    <button class="tab" onclick="switchTab('agregar')">+ Agregar</button>
+  </div>
+
+  <div id="tab-dashboard" class="tab-content active">
+    <div class="stats-grid" id="stats-grid">
+      <div class="loading"><div class="spinner"></div> Cargando...</div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card"><h3>Gastos por categoría</h3><div class="chart-wrap"><canvas id="chart-categorias"></canvas></div></div>
+      <div class="chart-card"><h3>Gastos por cuenta</h3><div class="chart-wrap"><canvas id="chart-cuentas"></canvas></div></div>
+      <div class="chart-card"><h3>Ingresos vs Gastos (ARS)</h3><div class="chart-wrap"><canvas id="chart-balance"></canvas></div></div>
+      <div class="chart-card"><h3>Gastos por contexto</h3><div class="chart-wrap"><canvas id="chart-contexto"></canvas></div></div>
+    </div>
+  </div>
+
+  <div id="tab-movimientos" class="tab-content">
+    <div class="table-controls">
+      <select id="filter-cuenta" onchange="renderTable()">
+        <option value="">Todas las cuentas</option>
+        <option value="PERSONAL">PERSONAL</option>
+        <option value="EXTENSION">EXTENSION</option>
+      </select>
+      <select id="filter-tipo" onchange="renderTable()">
+        <option value="">Todos los tipos</option>
+        <option value="Gasto">Gastos</option>
+        <option value="Ingreso">Ingresos</option>
+      </select>
+      <select id="filter-cat" onchange="renderTable()">
+        <option value="">Todas las categorías</option>
+      </select>
+      <input type="text" id="filter-desc" placeholder="Buscar descripción..." oninput="renderTable()" />
+      <button class="secondary" onclick="loadData()">↻ Actualizar</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th><th>Cuenta</th><th>Tipo</th><th>Contexto</th>
+            <th>Moneda</th><th>Monto</th><th>Categoría</th><th>Descripción</th><th>Método</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-body">
+          <tr><td colspan="9"><div class="loading"><div class="spinner"></div> Cargando...</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-agregar" class="tab-content">
+    <div class="add-form">
+      <h3>Nuevo movimiento</h3>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Fecha</label>
+          <input type="date" id="f-fecha" />
+        </div>
+        <div class="form-group">
+          <label>Cuenta</label>
+          <select id="f-cuenta">
+            <option value="PERSONAL">PERSONAL</option>
+            <option value="EXTENSION">EXTENSION</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Tipo</label>
+          <select id="f-tipo">
+            <option value="Gasto">Gasto</option>
+            <option value="Ingreso">Ingreso</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Contexto</label>
+          <select id="f-contexto">
+            <option>Personal</option>
+            <option>Hogar</option>
+            <option>Trabajo/Negocio</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Moneda</label>
+          <select id="f-moneda">
+            <option value="ARS">ARS</option>
+            <option value="USD">USD</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Monto</label>
+          <input type="number" id="f-monto" placeholder="0.00" step="0.01" />
+        </div>
+        <div class="form-group">
+          <label>Categoría</label>
+          <select id="f-categoria">
+            <option>Personal</option><option>Salidas</option><option>Entretenimiento</option>
+            <option>Suscripciones</option><option>Viajes</option><option>Farmacia</option>
+            <option>Hogar</option><option>Auto</option><option>Ropa/Calzado</option>
+            <option>Educación/Cursos</option><option>Otros</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Método de pago</label>
+          <select id="f-metodo">
+            <option value="">—</option>
+            <option>Crédito</option><option>Débito</option>
+            <option>Efectivo</option><option>Transferencia/Mercado Pago</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Descripción</label>
+          <input type="text" id="f-desc" placeholder="Ej: Café, Netflix, Sueldo..." />
+        </div>
+      </div>
+      <div class="form-actions">
+        <button onclick="agregarMovimiento()">Agregar movimiento</button>
+        <button class="secondary" onclick="resetForm()">Limpiar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const CLIENT_ID = '303517729379-i5aj0ugut4i1ldpkfjhkm594061pq51i.apps.googleusercontent.com';
+  const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
+  const SHEET_NAME = 'Movimientos';
+  const HEADERS = ['Fecha','Cuenta','Tipo','Contexto','Moneda','Monto','Categoría','Descripción','Método de pago'];
+  const COLORS = ['#6c63ff','#ff6584','#43e97b','#fbbf24','#38bdf8','#f472b6','#a3e635','#fb923c','#e879f9','#34d399','#f87171'];
+
+  let tokenClient, accessToken = null, allData = [], charts = {};
+  let sheetId = localStorage.getItem('sheetId') || '';
+
+  window.onload = () => {
+    if (sheetId) document.getElementById('sheet-id-input').value = sheetId;
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      callback: (resp) => {
+        if (resp.error) return showToast('Error de autenticación', 'error');
+        accessToken = resp.access_token;
+        document.getElementById('btn-login').style.display = 'none';
+        document.getElementById('btn-logout').style.display = 'inline-block';
+        document.getElementById('user-info').textContent = '✓ Conectado';
+        if (sheetId) initApp();
+      }
+    });
+    setTodayDate();
+  };
+
+  function handleLogin() { tokenClient.requestAccessToken(); }
+  function handleLogout() {
+    google.accounts.oauth2.revoke(accessToken, () => {
+      accessToken = null;
+      document.getElementById('btn-login').style.display = 'inline-block';
+      document.getElementById('btn-logout').style.display = 'none';
+      document.getElementById('user-info').textContent = '';
+      document.getElementById('app').style.display = 'none';
+      document.getElementById('setup-panel').style.display = 'block';
+    });
+  }
+
+  function saveSheetId() {
+    const val = document.getElementById('sheet-id-input').value.trim();
+    if (!val) return showToast('Ingresá el ID del Sheet', 'error');
+    sheetId = val;
+    localStorage.setItem('sheetId', sheetId);
+    if (!accessToken) { handleLogin(); return; }
+    initApp();
+  }
+
+  async function initApp() {
+    document.getElementById('setup-panel').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    await ensureHeaders();
+    await loadData();
+  }
+
+  async function sheetsRequest(endpoint, method = 'GET', body = null) {
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}${endpoint}`;
+    const opts = { method, headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' } };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(url, opts);
+    return res.json();
+  }
+
+  async function ensureHeaders() {
+    const data = await sheetsRequest(`/values/${SHEET_NAME}!A1:I1`);
+    if (!data.values || data.values[0]?.join(',') !== HEADERS.join(',')) {
+      await sheetsRequest(`/values/${SHEET_NAME}!A1:I1?valueInputOption=RAW`, 'PUT', { values: [HEADERS] });
+    }
+  }
+
+  async function loadData() {
+    try {
+      const data = await sheetsRequest(`/values/${SHEET_NAME}!A2:I`);
+      allData = (data.values || []).map(row => ({
+        fecha: row[0] || '', cuenta: row[1] || '', tipo: row[2] || '',
+        contexto: row[3] || '', moneda: row[4] || '',
+        monto: parseFloat((row[5] || '0').toString().replace(',', '.')) || 0,
+        categoria: row[6] || '', descripcion: row[7] || '', metodo: row[8] || ''
+      }));
+      renderDashboard();
+      renderTable();
+      populateCatFilter();
+    } catch(e) { showToast('Error al cargar datos', 'error'); }
+  }
+
+  async function agregarMovimiento() {
+    if (!accessToken) return showToast('Conectate con Google primero', 'error');
+    const row = [
+      document.getElementById('f-fecha').value,
+      document.getElementById('f-cuenta').value,
+      document.getElementById('f-tipo').value,
+      document.getElementById('f-contexto').value,
+      document.getElementById('f-moneda').value,
+      document.getElementById('f-monto').value,
+      document.getElementById('f-categoria').value,
+      document.getElementById('f-desc').value,
+      document.getElementById('f-metodo').value
+    ];
+    if (!row[0] || !row[5] || !row[7]) return showToast('Completá fecha, monto y descripción', 'error');
+    await sheetsRequest(`/values/${SHEET_NAME}!A:I:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, 'POST', { values: [row] });
+    showToast('Movimiento agregado ✓', 'success');
+    resetForm();
+    await loadData();
+    switchTab('movimientos');
+  }
+
+  function renderTable() {
+    const cuenta = document.getElementById('filter-cuenta').value;
+    const tipo = document.getElementById('filter-tipo').value;
+    const cat = document.getElementById('filter-cat').value;
+    const desc = document.getElementById('filter-desc').value.toLowerCase();
+    const filtered = allData.filter(r =>
+      (!cuenta || r.cuenta === cuenta) && (!tipo || r.tipo === tipo) &&
+      (!cat || r.categoria === cat) && (!desc || r.descripcion.toLowerCase().includes(desc))
+    );
+    const tbody = document.getElementById('tabla-body');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--muted)">Sin movimientos</td></tr>';
+      return;
+    }
+    tbody.innerHTML = [...filtered].reverse().map(r => `
+      <tr>
+        <td>${r.fecha}</td>
+        <td><span class="badge badge-${r.cuenta.toLowerCase()}">${r.cuenta}</span></td>
+        <td><span class="badge badge-${r.tipo.toLowerCase()}">${r.tipo}</span></td>
+        <td>${r.contexto}</td>
+        <td>${r.moneda}</td>
+        <td style="font-weight:600;color:${r.tipo==='Ingreso'?'var(--green)':'var(--text)'}">${r.monto.toLocaleString('es-AR')}</td>
+        <td>${r.categoria}</td>
+        <td>${r.descripcion}</td>
+        <td>${r.metodo}</td>
+      </tr>`).join('');
+  }
+
+  function populateCatFilter() {
+    const cats = [...new Set(allData.map(r => r.categoria).filter(Boolean))].sort();
+    const sel = document.getElementById('filter-cat');
+    const current = sel.value;
+    sel.innerHTML = '<option value="">Todas las categorías</option>' + cats.map(c => `<option value="${c}">${c}</option>`).join('');
+    sel.value = current;
+  }
+
+  function renderDashboard() {
+    const gastos = allData.filter(r => r.tipo === 'Gasto');
+    const ingresos = allData.filter(r => r.tipo === 'Ingreso');
+    const sum = (arr, moneda) => arr.filter(r=>r.moneda===moneda).reduce((s,r)=>s+r.monto,0);
+
+    document.getElementById('stats-grid').innerHTML = `
+      <div class="stat-card"><div class="label">Total gastos ARS</div><div class="value red">$ ${sum(gastos,'ARS').toLocaleString('es-AR')}</div><div class="sub">USD ${sum(gastos,'USD').toFixed(2)}</div></div>
+      <div class="stat-card"><div class="label">Total ingresos ARS</div><div class="value green">$ ${sum(ingresos,'ARS').toLocaleString('es-AR')}</div><div class="sub">USD ${sum(ingresos,'USD').toFixed(2)}</div></div>
+      <div class="stat-card"><div class="label">PERSONAL gastos ARS</div><div class="value">$ ${sum(gastos.filter(r=>r.cuenta==='PERSONAL'),'ARS').toLocaleString('es-AR')}</div></div>
+      <div class="stat-card"><div class="label">EXTENSION gastos ARS</div><div class="value">$ ${sum(gastos.filter(r=>r.cuenta==='EXTENSION'),'ARS').toLocaleString('es-AR')}</div></div>
+      <div class="stat-card"><div class="label">Movimientos</div><div class="value">${allData.length}</div></div>`;
+
+    renderCharts(gastos, ingresos);
+  }
+
+  function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+  function renderCharts(gastos, ingresos) {
+    const legend = { position:'right', labels:{ color:'#8892b0', font:{size:11}, boxWidth:12 } };
+    const doughnutOpts = { plugins:{ legend }, cutout:'65%' };
+
+    destroyChart('cat');
+    const catMap = {};
+    gastos.filter(r=>r.moneda==='ARS').forEach(r => catMap[r.categoria]=(catMap[r.categoria]||0)+r.monto);
+    charts['cat'] = new Chart(document.getElementById('chart-categorias'), {
+      type:'doughnut', data:{ labels:Object.keys(catMap), datasets:[{ data:Object.values(catMap), backgroundColor:COLORS, borderWidth:0 }] }, options:doughnutOpts
+    });
+
+    destroyChart('cta');
+    const ctaMap = {};
+    gastos.filter(r=>r.moneda==='ARS').forEach(r => ctaMap[r.cuenta]=(ctaMap[r.cuenta]||0)+r.monto);
+    charts['cta'] = new Chart(document.getElementById('chart-cuentas'), {
+      type:'doughnut', data:{ labels:Object.keys(ctaMap), datasets:[{ data:Object.values(ctaMap), backgroundColor:['#6c63ff','#fbbf24'], borderWidth:0 }] }, options:doughnutOpts
+    });
+
+    destroyChart('bal');
+    const cuentas = ['PERSONAL','EXTENSION'];
+    charts['bal'] = new Chart(document.getElementById('chart-balance'), {
+      type:'bar',
+      data:{ labels:cuentas, datasets:[
+        { label:'Ingresos', data:cuentas.map(c=>ingresos.filter(r=>r.cuenta===c&&r.moneda==='ARS').reduce((s,r)=>s+r.monto,0)), backgroundColor:'rgba(67,233,123,0.7)', borderRadius:6 },
+        { label:'Gastos', data:cuentas.map(c=>gastos.filter(r=>r.cuenta===c&&r.moneda==='ARS').reduce((s,r)=>s+r.monto,0)), backgroundColor:'rgba(255,101,132,0.7)', borderRadius:6 }
+      ]},
+      options:{ plugins:{ legend:{ labels:{color:'#8892b0'} } }, scales:{ x:{ticks:{color:'#8892b0'},grid:{color:'#2e3350'}}, y:{ticks:{color:'#8892b0'},grid:{color:'#2e3350'}} } }
+    });
+
+    destroyChart('ctx');
+    const ctxMap = {};
+    gastos.filter(r=>r.moneda==='ARS').forEach(r => ctxMap[r.contexto]=(ctxMap[r.contexto]||0)+r.monto);
+    charts['ctx'] = new Chart(document.getElementById('chart-contexto'), {
+      type:'doughnut', data:{ labels:Object.keys(ctxMap), datasets:[{ data:Object.values(ctxMap), backgroundColor:['#38bdf8','#f472b6','#a3e635'], borderWidth:0 }] }, options:doughnutOpts
+    });
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['dashboard','movimientos','agregar'][i]===name));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id===`tab-${name}`));
+  }
+
+  function setTodayDate() { document.getElementById('f-fecha').value = new Date().toISOString().split('T')[0]; }
+  function resetForm() { setTodayDate(); document.getElementById('f-monto').value=''; document.getElementById('f-desc').value=''; document.getElementById('f-metodo').value=''; }
+
+  function showToast(msg, type='success') {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.className = `toast show ${type}`;
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+</script>
+</body>
+</html>
