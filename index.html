@@ -14,7 +14,7 @@
       --red: #ff6584; --text: #e8eaf6; --muted: #8892b0; --radius: 12px;
     }
     body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
-    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
     header h1 { font-size: 1.2rem; font-weight: 700; }
     header span { color: var(--accent); }
     #auth-section { display: flex; align-items: center; gap: 12px; }
@@ -32,6 +32,13 @@
     .field input:focus { outline: none; border-color: var(--accent); }
 
     #app { display: none; padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+
+    .period-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; flex-wrap: wrap; }
+    .period-bar label { font-size: 0.82rem; color: var(--muted); }
+    .period-bar select { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; color: var(--text); font-size: 0.9rem; }
+    .period-bar select:focus { outline: none; border-color: var(--accent); }
+    .period-label { font-size: 0.9rem; font-weight: 600; color: var(--accent); margin-left: auto; }
+
     .tabs { display: flex; gap: 4px; background: var(--surface); border-radius: var(--radius); padding: 4px; margin-bottom: 24px; width: fit-content; }
     .tab { padding: 8px 20px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; color: var(--muted); background: transparent; border: none; font-weight: 500; transition: all 0.2s; }
     .tab.active { background: var(--accent); color: #fff; }
@@ -114,6 +121,18 @@
 </div>
 
 <div id="app">
+
+  <div class="period-bar">
+    <label>Período:</label>
+    <select id="filter-mes" onchange="onPeriodChange()">
+      <option value="">Todos los meses</option>
+    </select>
+    <select id="filter-anio" onchange="onPeriodChange()">
+      <option value="">Todos los años</option>
+    </select>
+    <span class="period-label" id="period-label"></span>
+  </div>
+
   <div class="tabs">
     <button class="tab active" onclick="switchTab('dashboard')">Dashboard</button>
     <button class="tab" onclick="switchTab('movimientos')">Movimientos</button>
@@ -244,9 +263,11 @@
   const SHEET_NAME = 'Movimientos';
   const HEADERS = ['Fecha','Cuenta','Tipo','Contexto','Moneda','Monto','Categoría','Descripción','Método de pago'];
   const COLORS = ['#6c63ff','#ff6584','#43e97b','#fbbf24','#38bdf8','#f472b6','#a3e635','#fb923c','#e879f9','#34d399','#f87171'];
+  const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
   let tokenClient, accessToken = null, allData = [], charts = {};
   let sheetId = localStorage.getItem('sheetId') || '';
+  let selectedMes = '', selectedAnio = '';
 
   window.onload = () => {
     if (sheetId) document.getElementById('sheet-id-input').value = sheetId;
@@ -317,10 +338,87 @@
         monto: parseFloat((row[5] || '0').toString().replace(',', '.')) || 0,
         categoria: row[6] || '', descripcion: row[7] || '', metodo: row[8] || ''
       }));
+      populatePeriodFilters();
+      setCurrentMonth();
       renderDashboard();
       renderTable();
       populateCatFilter();
     } catch(e) { showToast('Error al cargar datos', 'error'); }
+  }
+
+  function parseDate(str) {
+    if (!str) return null;
+    if (str.includes('/')) {
+      const [d, m, y] = str.split('/');
+      return new Date(y, m - 1, d);
+    }
+    return new Date(str);
+  }
+
+  function populatePeriodFilters() {
+    const anios = [...new Set(allData.map(r => {
+      const d = parseDate(r.fecha);
+      return d ? d.getFullYear() : null;
+    }).filter(Boolean))].sort();
+
+    const selAnio = document.getElementById('filter-anio');
+    const selMes = document.getElementById('filter-mes');
+
+    selAnio.innerHTML = '<option value="">Todos los años</option>' +
+      anios.map(a => `<option value="${a}">${a}</option>`).join('');
+    selMes.innerHTML = '<option value="">Todos los meses</option>' +
+      MESES.map((m, i) => `<option value="${i+1}">${m}</option>`).join('');
+  }
+
+  function setCurrentMonth() {
+    const now = new Date();
+    const anio = now.getFullYear().toString();
+    const mes = (now.getMonth() + 1).toString();
+    const hayDatos = allData.some(r => {
+      const d = parseDate(r.fecha);
+      return d && d.getFullYear() == anio && (d.getMonth()+1) == mes;
+    });
+    if (hayDatos) {
+      document.getElementById('filter-anio').value = anio;
+      document.getElementById('filter-mes').value = mes;
+      selectedAnio = anio; selectedMes = mes;
+    } else {
+      const ultimos = allData.map(r => parseDate(r.fecha)).filter(Boolean).sort((a,b) => b-a);
+      if (ultimos.length) {
+        const ult = ultimos[0];
+        document.getElementById('filter-anio').value = ult.getFullYear();
+        document.getElementById('filter-mes').value = ult.getMonth()+1;
+        selectedAnio = ult.getFullYear().toString();
+        selectedMes = (ult.getMonth()+1).toString();
+      }
+    }
+    updatePeriodLabel();
+  }
+
+  function onPeriodChange() {
+    selectedMes = document.getElementById('filter-mes').value;
+    selectedAnio = document.getElementById('filter-anio').value;
+    updatePeriodLabel();
+    renderDashboard();
+    renderTable();
+  }
+
+  function updatePeriodLabel() {
+    const label = document.getElementById('period-label');
+    if (!selectedMes && !selectedAnio) { label.textContent = 'Todos los períodos'; return; }
+    const m = selectedMes ? MESES[parseInt(selectedMes)-1] : '';
+    const a = selectedAnio || '';
+    label.textContent = [m, a].filter(Boolean).join(' ');
+  }
+
+  function getFilteredData() {
+    return allData.filter(r => {
+      const d = parseDate(r.fecha);
+      if (!d) return false;
+      if (selectedAnio && d.getFullYear() != selectedAnio) return false;
+      if (selectedMes && (d.getMonth()+1) != selectedMes) return false;
+      return true;
+    });
   }
 
   async function agregarMovimiento() {
@@ -349,13 +447,14 @@
     const tipo = document.getElementById('filter-tipo').value;
     const cat = document.getElementById('filter-cat').value;
     const desc = document.getElementById('filter-desc').value.toLowerCase();
-    const filtered = allData.filter(r =>
+    const base = getFilteredData();
+    const filtered = base.filter(r =>
       (!cuenta || r.cuenta === cuenta) && (!tipo || r.tipo === tipo) &&
       (!cat || r.categoria === cat) && (!desc || r.descripcion.toLowerCase().includes(desc))
     );
     const tbody = document.getElementById('tabla-body');
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--muted)">Sin movimientos</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--muted)">Sin movimientos para este período</td></tr>';
       return;
     }
     tbody.innerHTML = [...filtered].reverse().map(r => `
@@ -381,8 +480,9 @@
   }
 
   function renderDashboard() {
-    const gastos = allData.filter(r => r.tipo === 'Gasto');
-    const ingresos = allData.filter(r => r.tipo === 'Ingreso');
+    const data = getFilteredData();
+    const gastos = data.filter(r => r.tipo === 'Gasto');
+    const ingresos = data.filter(r => r.tipo === 'Ingreso');
     const sum = (arr, moneda) => arr.filter(r=>r.moneda===moneda).reduce((s,r)=>s+r.monto,0);
 
     document.getElementById('stats-grid').innerHTML = `
@@ -390,7 +490,7 @@
       <div class="stat-card"><div class="label">Total ingresos ARS</div><div class="value green">$ ${sum(ingresos,'ARS').toLocaleString('es-AR')}</div><div class="sub">USD ${sum(ingresos,'USD').toFixed(2)}</div></div>
       <div class="stat-card"><div class="label">PERSONAL gastos ARS</div><div class="value">$ ${sum(gastos.filter(r=>r.cuenta==='PERSONAL'),'ARS').toLocaleString('es-AR')}</div></div>
       <div class="stat-card"><div class="label">EXTENSION gastos ARS</div><div class="value">$ ${sum(gastos.filter(r=>r.cuenta==='EXTENSION'),'ARS').toLocaleString('es-AR')}</div></div>
-      <div class="stat-card"><div class="label">Movimientos</div><div class="value">${allData.length}</div></div>`;
+      <div class="stat-card"><div class="label">Movimientos</div><div class="value">${data.length}</div></div>`;
 
     renderCharts(gastos, ingresos);
   }
@@ -404,16 +504,20 @@
     destroyChart('cat');
     const catMap = {};
     gastos.filter(r=>r.moneda==='ARS').forEach(r => catMap[r.categoria]=(catMap[r.categoria]||0)+r.monto);
-    charts['cat'] = new Chart(document.getElementById('chart-categorias'), {
-      type:'doughnut', data:{ labels:Object.keys(catMap), datasets:[{ data:Object.values(catMap), backgroundColor:COLORS, borderWidth:0 }] }, options:doughnutOpts
-    });
+    if (Object.keys(catMap).length) {
+      charts['cat'] = new Chart(document.getElementById('chart-categorias'), {
+        type:'doughnut', data:{ labels:Object.keys(catMap), datasets:[{ data:Object.values(catMap), backgroundColor:COLORS, borderWidth:0 }] }, options:doughnutOpts
+      });
+    }
 
     destroyChart('cta');
     const ctaMap = {};
     gastos.filter(r=>r.moneda==='ARS').forEach(r => ctaMap[r.cuenta]=(ctaMap[r.cuenta]||0)+r.monto);
-    charts['cta'] = new Chart(document.getElementById('chart-cuentas'), {
-      type:'doughnut', data:{ labels:Object.keys(ctaMap), datasets:[{ data:Object.values(ctaMap), backgroundColor:['#6c63ff','#fbbf24'], borderWidth:0 }] }, options:doughnutOpts
-    });
+    if (Object.keys(ctaMap).length) {
+      charts['cta'] = new Chart(document.getElementById('chart-cuentas'), {
+        type:'doughnut', data:{ labels:Object.keys(ctaMap), datasets:[{ data:Object.values(ctaMap), backgroundColor:['#6c63ff','#fbbf24'], borderWidth:0 }] }, options:doughnutOpts
+      });
+    }
 
     destroyChart('bal');
     const cuentas = ['PERSONAL','EXTENSION'];
@@ -429,9 +533,11 @@
     destroyChart('ctx');
     const ctxMap = {};
     gastos.filter(r=>r.moneda==='ARS').forEach(r => ctxMap[r.contexto]=(ctxMap[r.contexto]||0)+r.monto);
-    charts['ctx'] = new Chart(document.getElementById('chart-contexto'), {
-      type:'doughnut', data:{ labels:Object.keys(ctxMap), datasets:[{ data:Object.values(ctxMap), backgroundColor:['#38bdf8','#f472b6','#a3e635'], borderWidth:0 }] }, options:doughnutOpts
-    });
+    if (Object.keys(ctxMap).length) {
+      charts['ctx'] = new Chart(document.getElementById('chart-contexto'), {
+        type:'doughnut', data:{ labels:Object.keys(ctxMap), datasets:[{ data:Object.values(ctxMap), backgroundColor:['#38bdf8','#f472b6','#a3e635'], borderWidth:0 }] }, options:doughnutOpts
+      });
+    }
   }
 
   function switchTab(name) {
