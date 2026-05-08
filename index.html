@@ -274,6 +274,7 @@
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
       scope: SCOPES,
+      prompt: '',
       callback: (resp) => {
         if (resp.error) return showToast('Error de autenticación', 'error');
         accessToken = resp.access_token;
@@ -284,6 +285,8 @@
       }
     });
     setTodayDate();
+    // Auto-login si ya hay sesión de Google activa
+    setTimeout(() => { if (!accessToken) tokenClient.requestAccessToken(); }, 500);
   };
 
   function handleLogin() { tokenClient.requestAccessToken(); }
